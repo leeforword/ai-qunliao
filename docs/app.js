@@ -1,16 +1,22 @@
 const $ = (id) => document.getElementById(id);
+const APK_URL = 'https://github.com/leeforword/ai-qunliao/releases/download/v1.0.0/ai-qunliao.apk';
+const IS_APP = /AIQunApp/.test(navigator.userAgent) || !!window.AndroidBridge;
+const isNarrow = () => window.innerWidth <= 960;
+
 const state = {
   personas: [],
   groups: [],
   settings: {},
   sessions: [],
+  lan: [],
   groupId: null,
   session: null,
   members: [],
   busy: false,
   queue: [],
   auto: false,
-  lan: [],
+  tab: 'chat',
+  installPrompt: null,
 };
 
 async function api(path, options = {}) {
@@ -38,6 +44,28 @@ function avatarHtml(p) {
   return `<div class="avatar" data-field="${esc(p?.field || '')}">${esc(name.slice(0, 1))}</div>`;
 }
 
+/* ---------- 底部导航 ---------- */
+function setTab(tab) {
+  state.tab = tab;
+  $('app').dataset.tab = tab;
+  document.querySelectorAll('#tabbar .tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  closeDrawers();
+  if (tab === 'settings') fillSettingsForm();
+  if (tab === 'chat') renderMessages();
+  if (tab === 'study') renderSummary();
+}
+
+/* ---------- 抽屉 ---------- */
+function syncBackdrop() {
+  const open = $('app').classList.contains('show-side');
+  $('backdrop').hidden = !open;
+}
+function closeDrawers() {
+  $('app').classList.remove('show-side');
+  syncBackdrop();
+}
+
+/* ---------- 启动 ---------- */
 async function load() {
   const d = await api('/api/data');
   state.personas = d.personas;
@@ -45,8 +73,70 @@ async function load() {
   state.settings = d.settings;
   state.sessions = d.sessions;
   state.lan = d.lan || [];
+  fillSettingsForm();
+  renderInstall();
   renderSide();
 }
+
+function fillSettingsForm() {
+  const s = state.settings || {};
+  if (!$('s_provider')) return;
+  $('s_provider').value = s.provider === 'anthropic' ? 'anthropic' : 'openai';
+  $('s_base').value = s.baseUrl || '';
+  $('s_model').value = s.model || '';
+  $('s_temp').value = Number(s.temperature ?? 0.8);
+  $('s_key').value = '';
+  $('s_key').placeholder = s.apiKey ? '已保存，留空则不改' : 'sk-...';
+}
+
+function collectSettings() {
+  return {
+    provider: $('s_provider').value,
+    baseUrl: $('s_base').value,
+    apiKey: $('s_key').value,
+    model: $('s_model').value,
+    temperature: Number($('s_temp').value),
+  };
+}
+
+function renderInstall() {
+  const box = $('installArea');
+  if (!box) return;
+  if (IS_APP) {
+    box.innerHTML = `<div class="badge-ok">✓ 已安装版 · 正在独立应用中运行</div>
+      <div class="hint" style="margin-top:8px">没有浏览器框架与地址栏，也没有点击高光。返回键回到上一屏。</div>`;
+    return;
+  }
+  const pwa = state.installPrompt;
+  box.innerHTML = `
+    <div class="install-actions">
+      ${pwa ? '<button class="btn-apk" id="btnPwaInstall">安装为应用</button>' : ''}
+      <a class="btn-apk ${pwa ? 'secondary' : ''}" href="${APK_URL}" target="_blank" rel="noopener">⬇ 下载安卓安装包（APK）</a>
+      <a class="btn-apk secondary" href="${APK_URL}" download="ai-qunliao.apk">直接下载 APK 文件</a>
+    </div>
+    <div class="hint" style="margin-top:10px">
+      <b>安卓 / VIVO：</b>下载后点开安装（首次会提示「允许安装未知应用」，允许即可）。装好后桌面出现「群」字图标，点开就是独立应用，没有浏览器上下边框。<br>
+      <b>iPhone：</b>用 Safari 打开本站 → 分享 →「添加到主屏幕」。
+    </div>`;
+  $('btnPwaInstall')?.addEventListener('click', async () => {
+    const e = state.installPrompt;
+    if (!e) return;
+    e.prompt();
+    try { await e.userChoice; } catch {}
+    state.installPrompt = null;
+    renderInstall();
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  state.installPrompt = e;
+  renderInstall();
+});
+window.addEventListener('appinstalled', () => {
+  state.installPrompt = null;
+  renderInstall();
+});
 
 /* ---------- 左侧 ---------- */
 function renderSide() {
@@ -75,6 +165,14 @@ $('sessionList').onclick = (e) => {
   const li = e.target.closest('li[data-s]');
   if (li) openSession(li.dataset.s);
 };
+$('btnMenu').onclick = () => {
+  $('app').classList.toggle('show-side');
+  syncBackdrop();
+};
+$('backdrop').onclick = closeDrawers;
+document.querySelectorAll('#tabbar .tab').forEach((b) => {
+  b.onclick = () => setTab(b.dataset.tab);
+});
 
 function show(section) {
   for (const id of ['startPanel', 'chat', 'empty']) $(id).hidden = id !== section;
@@ -101,12 +199,12 @@ function openGroup(id) {
     .filter(Boolean)
     .map((p) => `<div class="pcard" data-p="${esc(p.id)}">${avatarHtml(p)}<div><b>${esc(p.name)}</b><span>${esc(p.field)}</span></div></div>`)
     .join('');
-  $('speakList').innerHTML = '<span class="hint">开始讨论后可点名。</span>';
-  $('summary').innerHTML = '<p class="muted">尚未开始。</p>';
+  $('speakList').innerHTML = '<span class="speak-list-hint">开始讨论后可点名。</span>';
+  $('summary').innerHTML = '<p class="muted">讨论结束后点「生成纪要」，这里会出现要点、概念、自测题与书单。</p>';
   $('btnExport').hidden = true;
   show('startPanel');
   renderSide();
-  if (window.innerWidth <= 900) closeDrawers();
+  setTab('chat');
 }
 
 $('topicChips').onclick = (e) => {
@@ -123,17 +221,6 @@ $('memberChips').onclick = (e) => {
 
 $('btnEditGroup').onclick = () => groupModal(currentGroup());
 $('btnNewGroup').onclick = () => groupModal(null);
-function syncBackdrop() {
-  const open = $('app').classList.contains('show-side') || $('app').classList.contains('show-right');
-  $('backdrop').hidden = !open;
-}
-function closeDrawers() {
-  $('app').classList.remove('show-side', 'show-right');
-  syncBackdrop();
-}
-$('btnMenu').onclick = () => { $('app').classList.toggle('show-side'); syncBackdrop(); };
-$('btnToggleRight').onclick = () => { $('app').classList.toggle('show-right'); syncBackdrop(); };
-$('backdrop').onclick = closeDrawers;
 
 $('btnStart').onclick = async () => {
   const g = currentGroup();
@@ -157,6 +244,7 @@ async function openSession(id) {
     setHead(d.group);
     enterChat();
     renderSide();
+    setTab('chat');
   } catch (e) {
     alert(e.message);
   }
@@ -179,6 +267,7 @@ function enterChat() {
 function renderMessages() {
   const box = $('messages');
   const s = state.session;
+  if (!s || !box) return;
   box.innerHTML = s.messages
     .map((m, i) => {
       if (m.role === 'host') {
@@ -244,6 +333,7 @@ async function pump() {
       const d = await api('/api/data');
       state.sessions = d.sessions;
       renderSide();
+      if (isNarrow() && state.session?.summary) setTab('study');
     }
   }
   state.busy = false;
@@ -278,7 +368,7 @@ function updateAutoBtn() {
 
 const idle = () => new Promise((res) => {
   const t = setInterval(() => {
-    if (!state.busy) {
+    if (!state.busy && !state.queue.length) {
       clearInterval(t);
       res();
     }
@@ -313,6 +403,7 @@ async function sendUser() {
   const text = $('input').value.trim();
   if (!text || !state.session) return;
   $('input').value = '';
+  $('input').style.height = '';
   try {
     const d = await api(`/api/sessions/${state.session.id}/message`, { method: 'POST', body: { content: text } });
     state.session = d.session;
@@ -328,6 +419,11 @@ $('input').onkeydown = (e) => {
     e.preventDefault();
     sendUser();
   }
+};
+$('input').oninput = () => {
+  const el = $('input');
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
 };
 
 /* ---------- 纪要 ---------- */
@@ -377,13 +473,18 @@ $('btnExport').onclick = async () => {
   if (!state.session) return;
   try {
     const id = state.session.id;
+    const name = `session-${id}.md`;
     const md = window.StaticAPI
       ? await window.StaticAPI.exportText(id)
       : await fetch(`/api/sessions/${id}/export`).then((r) => r.text());
+    if (window.AndroidBridge) {
+      window.AndroidBridge.saveFile(name, md);
+      return;
+    }
     const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `session-${id}.md`;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -399,77 +500,66 @@ function openModal(title, html) {
   $('modalBody').innerHTML = html;
   $('modal').hidden = false;
 }
-$('modalClose').onclick = () => ($('modal').hidden = true);
+function closeModal() {
+  $('modal').hidden = true;
+  if ($('settingsBlock').parentElement !== $('settingsView')) {
+    $('settingsView').appendChild($('settingsBlock'));
+  }
+}
+$('modalClose').onclick = closeModal;
 $('modal').onclick = (e) => {
-  if (e.target.id === 'modal') $('modal').hidden = true;
+  if (e.target.id === 'modal') closeModal();
 };
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') $('modal').hidden = true;
+  if (e.key === 'Escape') closeModal();
 });
 
-$('btnSettings').onclick = () => {
-  const s = state.settings;
-  openModal(
-    '设置',
-    `
-    <div class="hint" style="margin-top:8px">${(state.lan || []).length ? '手机（同一 Wi-Fi）打开：' + state.lan.map((u) => '<b>' + esc(u) + '</b>').join(' · ') + '<br>手机浏览器菜单 →「添加到主屏幕」/「安装应用」' : '把手机与电脑连到同一 Wi-Fi，用手机浏览器访问电脑局域网地址（启动窗口会显示）'}</div>
-    <label>接口类型</label>
-    <select id="s_provider">
-      <option value="openai" ${s.provider !== 'anthropic' ? 'selected' : ''}>OpenAI 兼容（多数国内厂商）</option>
-      <option value="anthropic" ${s.provider === 'anthropic' ? 'selected' : ''}>Anthropic</option>
-    </select>
-    <label>API 地址</label>
-    <input id="s_base" list="bases" value="${esc(s.baseUrl || '')}" />
-    <datalist id="bases">
-      <option value="https://api.openai.com/v1"></option>
-      <option value="https://api.deepseek.com/v1"></option>
-      <option value="https://dashscope.aliyuncs.com/compatible-mode/v1"></option>
-      <option value="https://api.moonshot.cn/v1"></option>
-      <option value="https://open.bigmodel.cn/api/paas/v4"></option>
-      <option value="https://api.anthropic.com"></option>
-    </datalist>
-    <div class="hint">OpenAI 兼容接口会自动补 /chat/completions</div>
-    <label>密钥</label>
-    <input id="s_key" type="password" placeholder="${s.apiKey ? '已保存，留空则不改' : 'sk-...'}" />
-    <label>模型</label>
-    <input id="s_model" value="${esc(s.model || '')}" placeholder="如 gpt-4o / deepseek-chat / qwen-max" />
-    <label>温度（0—1.5）</label>
-    <input id="s_temp" type="number" step="0.1" value="${Number(s.temperature ?? 0.8)}" />
-    <div class="row">
-      <button class="primary" id="s_save">保存</button>
-      <button id="s_test">测试连接</button>
-      <span id="s_msg" class="hint"></span>
-    </div>`
-  );
-  const collect = () => ({
-    provider: $('s_provider').value,
-    baseUrl: $('s_base').value,
-    apiKey: $('s_key').value,
-    model: $('s_model').value,
-    temperature: Number($('s_temp').value),
-  });
-  $('s_save').onclick = async () => {
-    try {
-      const d = await api('/api/settings', { method: 'POST', body: collect() });
-      state.settings = d.settings;
-      $('s_msg').textContent = '已保存';
-    } catch (e) {
-      $('s_msg').textContent = e.message;
-    }
-  };
-  $('s_test').onclick = async () => {
-    $('s_msg').textContent = '测试中……';
-    try {
-      await api('/api/settings', { method: 'POST', body: collect() });
-      const d = await api('/api/test', { method: 'POST' });
-      $('s_msg').textContent = '连通：' + d.reply;
-    } catch (e) {
-      $('s_msg').textContent = e.message;
-    }
-  };
-};
+function openSettings() {
+  if (isNarrow()) {
+    setTab('settings');
+    return;
+  }
+  $('modalTitle').textContent = '设置';
+  $('modalBody').innerHTML = '';
+  $('modalBody').appendChild($('settingsBlock'));
+  fillSettingsForm();
+  renderInstall();
+  $('modal').hidden = false;
+}
 
-/* 群编辑 */
+$('btnSettings').onclick = openSettings;
+
+$('s_save').onclick = async () => {
+  try {
+    const d = await api('/api/settings', { method: 'POST', body: collectSettings() });
+    state.settings = d.settings;
+    fillSettingsForm();
+    $('s_msg').textContent = '已保存';
+  } catch (e) {
+    $('s_msg').textContent = e.message;
+  }
+};
+$('s_test').onclick = async () => {
+  $('s_msg').textContent = '测试中……';
+  try {
+    await api('/api/settings', { method: 'POST', body: collectSettings() });
+    const d = await api('/api/test', { method: 'POST' });
+    $('s_msg').textContent = '连通：' + d.reply;
+    state.settings = (await api('/api/data')).settings;
+    fillSettingsForm();
+  } catch (e) {
+    $('s_msg').textContent = e.message;
+  }
+};
+$('s_personas').onclick = () => openPersonas();
+$('s_editGroup').onclick = () => {
+  const g = currentGroup();
+  if (g) groupModal(g);
+  else alert('先在「群聊」里选一个群');
+};
+$('s_newGroup').onclick = () => groupModal(null);
+
+/* ---------- 群编辑 ---------- */
 function groupModal(g) {
   const isNew = !g;
   const cur = g || { name: '', theme: '', hostName: '主持人', hostStyle: '', members: [], rules: '每人不超过350字。允许直接反驳他者，可 @姓名 点名。', topics: [] };
@@ -516,7 +606,7 @@ function groupModal(g) {
           topics: $('g_topics').value,
         },
       });
-      $('modal').hidden = true;
+      closeModal();
       await load();
       if (!isNew) openGroup(cur.id);
     } catch (e) {
@@ -527,7 +617,7 @@ function groupModal(g) {
     $('g_del').onclick = async () => {
       if (!confirm('删除这个群聊？历史场次仍会保留。')) return;
       await api('/api/groups/' + cur.id, { method: 'DELETE' });
-      $('modal').hidden = true;
+      closeModal();
       state.groupId = null;
       await load();
       $('groupName').textContent = '选择一个群聊';
@@ -538,8 +628,10 @@ function groupModal(g) {
   }
 }
 
-/* 人物库 */
-$('btnPersonas').onclick = () => {
+/* ---------- 人物库 ---------- */
+$('btnPersonas').onclick = () => openPersonas();
+
+function openPersonas() {
   const items = state.personas
     .map(
       (p) => `<div class="persona-item">
@@ -548,7 +640,7 @@ $('btnPersonas').onclick = () => {
       </div>`
     )
     .join('');
-  openModal('人物库', `<div class="row" style="margin-top:8px"><button class="primary" id="p_new">新增人物</button></div>${items}`);
+  openModal('人物库', `<div class="row" style="margin-top:10px"><button class="primary" id="p_new">新增人物</button></div>${items}`);
   $('p_new').onclick = () => personaModal(null);
   $('modalBody').onclick = async (e) => {
     const ed = e.target.dataset?.edit;
@@ -558,10 +650,10 @@ $('btnPersonas').onclick = () => {
       if (!confirm('删除该人物？')) return;
       await api('/api/personas/' + del, { method: 'DELETE' });
       await load();
-      $('btnPersonas').click();
+      openPersonas();
     }
   };
-};
+}
 
 function personaModal(p) {
   const cur = p || { name: '', field: '', era: '', oneLine: '', life: '', claims: [], works: [], blind: '', style: '', taboo: '' };
@@ -569,7 +661,7 @@ function personaModal(p) {
     p ? '编辑人物：' + p.name : '新增人物',
     `
     <label>姓名</label><input id="p_name" value="${esc(cur.name)}" />
-    <label>领域</label><input id="p_field" value="${esc(cur.field)}" placeholder="儒 / 道 / 释 / 哲学家 / 心理学家 / 文学家 / 其他" />
+    <label>领域</label><input id="p_field" value="${esc(cur.field)}" placeholder="儒 / 道 / 释 / 墨家 / 法家 / 哲学家 / 心理学家 / 文学家 / 其他" />
     <label>时代</label><input id="p_era" value="${esc(cur.era)}" />
     <label>一句话定位</label><input id="p_one" value="${esc(cur.oneLine)}" />
     <label>生平</label><textarea id="p_life" rows="3">${esc(cur.life)}</textarea>
@@ -598,7 +690,7 @@ function personaModal(p) {
           taboo: $('p_taboo').value,
         },
       });
-      $('modal').hidden = true;
+      closeModal();
       await load();
       if (state.groupId && !state.session) openGroup(state.groupId);
     } catch (e) {
@@ -627,6 +719,7 @@ function showDossier(id) {
   $('d_edit').onclick = () => personaModal(p);
 }
 
+/* ---------- 启动 ---------- */
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
@@ -634,5 +727,6 @@ if ('serviceWorker' in navigator) {
 load()
   .then(() => {
     if (!state.groupId && state.groups.length) openGroup(state.groups[0].id);
+    setTab('chat');
   })
   .catch((e) => alert(e.message));

@@ -10,8 +10,11 @@ const TOKEN = process.env.GITHUB_TOKEN;
 const API = 'https://api.github.com';
 if (!TOKEN) throw new Error('缺少 GITHUB_TOKEN');
 
-async function gh(method, p, body) {
-  const res = await fetch(API + p, {
+async function gh(method, p, body, tries = 3) {
+  let res;
+  for (let i = 0; i < tries; i++) {
+    try {
+      res = await fetch(API + p, {
     method,
     headers: {
       authorization: 'Bearer ' + TOKEN,
@@ -20,8 +23,15 @@ async function gh(method, p, body) {
       'content-type': 'application/json',
       'user-agent': 'ai-qunliao-deploy',
     },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      break;
+    } catch (err) {
+      if (i === tries - 1) throw err;
+      console.log('  重试', i + 1, p.slice(0, 60));
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
   const text = await res.text();
   const data = text ? JSON.parse(text) : {};
   if (!res.ok) {
@@ -52,6 +62,7 @@ function collect() {
   walk(path.join(ROOT, 'tools'), ROOT, files, []);
   walk(path.join(ROOT, 'public'), ROOT, files, ['seed']);
   walk(path.join(ROOT, 'docs'), ROOT, files, []);
+  walk(path.join(ROOT, 'android'), ROOT, files, ['build']);
   return files.filter((f) => fs.existsSync(f.abs));
 }
 

@@ -2,3 +2,4 @@ data/
 public/seed/
 node_modules/
 *.log
+android/build/
