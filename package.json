@@ -1,0 +1,10 @@
+{
+  "name": "ai-qunliao",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI 群聊 — 跨时空的思想对谈",
+  "scripts": {
+    "start": "node server.js",
+    "build:pages": "node tools/build-pages.js"
+  }
+}

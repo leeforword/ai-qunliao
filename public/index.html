@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 群聊</title>
+<meta name="theme-color" content="#9b2c2c" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="AI 群聊" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="icon" href="./favicon-32.png" />
+<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+<link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand">
+      <div class="seal">群</div>
+      <div>
+        <b>AI 群聊</b>
+        <span>跨时空的思想对谈</span>
+      </div>
+    </div>
+    <div class="side-head">
+      <span>群聊</span>
+      <button class="link" id="btnNewGroup">新建</button>
+    </div>
+    <ul id="groupList"></ul>
+    <div class="side-head"><span>历史场次</span></div>
+    <ul id="sessionList"></ul>
+    <div class="side-foot">
+      <button class="link" id="btnPersonas">人物库</button>
+      <button class="link" id="btnSettings">设置</button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header id="head">
+      <button id="btnMenu" class="icon-btn" aria-label="群聊列表">☰</button>
+      <div class="head-title">
+        <h1 id="groupName">选择一个群聊</h1>
+        <p id="groupTheme" class="theme"></p>
+      </div>
+      <div class="head-actions">
+        <button id="btnToggleRight" class="ghost" aria-label="成员与纪要">☰ 成员·纪要</button>
+        <button id="btnEditGroup" class="ghost" hidden>编辑群</button>
+      </div>
+    </header>
+
+    <section id="startPanel" hidden>
+      <p class="section-label">本场议题</p>
+      <p class="how">选一个议题 → 点「开始讨论」→ 点「自动讨论」让它自己聊几轮 → 点「生成纪要」带走要点、概念、自测与书单</p>
+      <div id="topicChips" class="topic-list"></div>
+      <div class="start-form">
+        <input id="topicInput" placeholder="或自己写一个议题……" />
+        <button id="btnStart" class="primary">开始讨论</button>
+      </div>
+      <p class="section-label" style="margin-top:32px">在场成员 <span class="hint" style="letter-spacing:0">（点头像看档案）</span></p>
+      <div id="memberChips" class="member-row"></div>
+    </section>
+
+    <section id="chat" hidden>
+      <div id="topicBar"></div>
+      <div id="messages"></div>
+      <div id="composer">
+        <textarea id="input" rows="2" placeholder="插话、追问，或指定方向（回车发送，Shift+回车换行）"></textarea>
+        <div class="bar">
+          <button id="btnSend">插话</button>
+          <button id="btnHost">主持人串场</button>
+          <span class="sep"></span>
+          <button id="btnAuto" class="primary">自动讨论</button>
+          <select id="autoRounds">
+            <option value="1">1 轮</option>
+            <option value="2" selected>2 轮</option>
+            <option value="3">3 轮</option>
+          </select>
+          <button id="btnSummary">生成纪要</button>
+          <span id="status"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="empty">
+      <div class="big">群贤</div>
+      <p>在左侧选一个群聊，开始一场对谈。</p>
+    </section>
+  </main>
+
+  <aside id="right">
+    <div class="panel">
+      <div class="panel-head"><span>点谁发言</span></div>
+      <div id="speakList"></div>
+    </div>
+    <div class="panel grow">
+      <div class="panel-head">
+        <span>本场纪要</span>
+        <button class="link" id="btnExport" hidden>导出</button>
+      </div>
+      <div id="summary"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="backdrop" hidden></div>
+
+<div id="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="modalTitle"></h3>
+      <button class="link" id="modalClose">关闭</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script src="./shared.js"></script>
+<script src="./static-api.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
