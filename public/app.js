@@ -50,7 +50,10 @@ function setTab(tab) {
   $('app').dataset.tab = tab;
   document.querySelectorAll('#tabbar .tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   closeDrawers();
-  if (tab === 'settings') fillSettingsForm();
+  if (tab === 'settings') {
+    fillSettingsForm();
+    renderThemeRow();
+  }
   if (tab === 'chat') renderMessages();
   if (tab === 'study') renderSummary();
 }
@@ -74,6 +77,7 @@ async function load() {
   state.sessions = d.sessions;
   state.lan = d.lan || [];
   fillSettingsForm();
+  renderThemeRow();
   renderInstall();
   renderSide();
 }
@@ -96,6 +100,38 @@ function collectSettings() {
     apiKey: $('s_key').value,
     model: $('s_model').value,
     temperature: Number($('s_temp').value),
+  };
+}
+
+/* ---------- 皮肤 ---------- */
+const THEMES = [
+  { id: 'crimson', name: '朱砂', d1: '#c0394f', d2: '#e26a5f', meta: '#f9e3e0' },
+  { id: 'orange', name: '暖橙', d1: '#d96a22', d2: '#f2a14b', meta: '#fdeedd' },
+  { id: 'pink', name: '樱粉', d1: '#d4518c', d2: '#f08bb4', meta: '#fbe4ee' },
+  { id: 'green', name: '青绿', d1: '#1f8a63', d2: '#4fc195', meta: '#e2f4ea' },
+];
+function applyTheme(id, save = true) {
+  if (!THEMES.some((t) => t.id === id)) id = 'crimson';
+  if (id === 'crimson') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = id;
+  if (save) {
+    try { localStorage.setItem('aiqun.theme', id); } catch {}
+  }
+  const t = THEMES.find((x) => x.id === id);
+  const meta = document.getElementById('metaThemeLight');
+  if (meta && t) meta.setAttribute('content', t.meta);
+  document.querySelectorAll('#themeRow .swatch').forEach((b) => b.classList.toggle('active', b.dataset.theme === id));
+}
+function renderThemeRow() {
+  const row = $('themeRow');
+  if (!row) return;
+  let cur = 'crimson';
+  try { cur = localStorage.getItem('aiqun.theme') || 'crimson'; } catch {}
+  row.innerHTML = THEMES.map((t) => `<button class="swatch ${t.id === cur ? 'active' : ''}" data-theme="${t.id}">
+      <span class="dot" style="--d1:${t.d1};--d2:${t.d2}"></span>${esc(t.name)}</button>`).join('');
+  row.onclick = (e) => {
+    const b = e.target.closest('.swatch');
+    if (b) applyTheme(b.dataset.theme);
   };
 }
 

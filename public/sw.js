@@ -1,4 +1,4 @@
-const CACHE = 'aiqun-v3';
+const CACHE = 'aiqun-v4';
 const SHELL = [
   './',
   './index.html',
